@@ -12,7 +12,7 @@ from rdflib import BNode, URIRef
 from rdflib.namespace import OWL, RDF, RDFS
 
 from inspeccionar_entradas import (
-    crear_argumentos, crear_indice_nombres, leer_csv, leer_ontologia, resolver_nombre,
+    crear_argumentos, crear_indice_clases, crear_indice_nombres, leer_csv, leer_ontologia, resolver_nombre,
 )
 
 
@@ -148,8 +148,12 @@ def cargar(args):
     filas = []
     for archivo, tipos in ((args.clases, (OWL.Class,)),
                            (args.propiedades, (OWL.ObjectProperty, OWL.DatatypeProperty))):
-        indices = tuple(crear_indice_nombres(grafo, tipos) for grafo in grafos)
-        etiquetas = ("clase",) if tipos == (OWL.Class,) else ("objeto", "datos")
+        if tipos == (OWL.Class,):
+            indices = tuple(crear_indice_clases(grafo) for grafo in grafos)
+            etiquetas = ("clase",)
+        else:
+            indices = tuple(crear_indice_nombres(grafo, tipos) for grafo in grafos)
+            etiquetas = ("objeto", "datos")
         usadas = [set(), set()]
         resultado = []
         vistos = set()

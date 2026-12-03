@@ -1,11 +1,15 @@
 """Comprueba identidad de figuras y representación de extremos RDF y avisos."""
 
 import unittest
+from html import unescape
 
 from rdflib import BNode, Graph, Literal, URIRef
+from rdflib.collection import Collection
 from rdflib.namespace import OWL, RDF, RDFS
 
-from inspeccionar_entradas import DATOS_AWO, leer_csv, leer_ontologia
+from inspeccionar_entradas import DATOS_AWO, crear_argumentos, leer_csv, leer_ontologia
+from modelo_dos_vistas import crear_diagrama, generar
+from modelos_drawio import Entidad, Fila
 from practica_drawio import (
     agregar_clases_pendientes, agregar_dominios_y_rangos,
     crear_documento, dibujar_par_propiedades,
@@ -234,6 +238,125 @@ class DiagramaTest(unittest.TestCase):
         )
         self.assertNotEqual(figura_pred["id"], registro_gold[primera]["id"])
         self.assertFalse(any(c.get("edge") == "1" for c in self.raiz))
+
+
+class DosVistasTest(unittest.TestCase):
+    def test_awo_mantiene_procedencia_y_dibuja_los_axiomas(self):
+        documento, avisos = generar(crear_argumentos().parse_args([]))
+        self.assertEqual(avisos, [])
+        jerarquia, propiedades, axiomas = documento.findall("diagram")
+        self.assertEqual([pagina.get("id") for pagina in (jerarquia, propiedades, axiomas)],
+                         ["jerarquia", "dominios", "axiomas"])
+        self.assertIsNotNone(jerarquia.find(".//object[@link='data:page/id,axiomas']"))
+        self.assertIsNotNone(axiomas.find(".//object[@link='data:page/id,jerarquia']"))
+        pareja = next(caja for caja in jerarquia.findall(".//object")
+                      if caja.get("label").startswith("gold:PlantParts"))
+        self.assertEqual(pareja.get("label"), "gold:PlantParts\npred:PlantPart")
+
+        aristas_clase = jerarquia.findall(".//mxCell[@edge='1']")
+        principal = {caja.get("label").split("\n")[0]: caja
+                     for caja in jerarquia.findall(".//object")
+                     if caja.get("label").startswith("gold:")}
+        subclases = [arista for arista in aristas_clase if "endArrow=block;" in arista.get("style")]
+        flecha_leon = next(arista for arista in subclases
+                           if arista.get("source") == principal["gold:lion"].get("id"))
+        self.assertEqual(flecha_leon.get("target"), principal["gold:animal"].get("id"))
+        self.assertIn("entryX=0;", flecha_leon.get("style"))
+        leon_y = int(principal["gold:lion"].find("mxCell/mxGeometry").get("y"))
+        planta_y = int(principal["gold:plant"].find("mxCell/mxGeometry").get("y"))
+        self.assertGreater(planta_y, leon_y)
+
+        self.assertNotIn("(all) eats", [arista.get("value") for arista in aristas_clase])
+        enlaces_axiomas = axiomas.findall(".//mxCell[@edge='1']")
+        etiquetas = {caja.get("id"): caja.get("label") for caja in axiomas.findall(".//object")}
+        all_eats = next(arista for arista in enlaces_axiomas if arista.get("value") == "(all) eats"
+                        and etiquetas.get(arista.get("target")) == "herbivore")
+        self.assertIn("dashed=1;", all_eats.get("style"))
+        enlace_clase = next(arista for arista in enlaces_axiomas
+                            if arista.get("target") == all_eats.get("source"))
+        self.assertEqual(unescape(enlace_clase.get("value")), "<<rdfs:subClassOf>>")
+        self.assertEqual(etiquetas[enlace_clase.get("source")], "lion")
+
+        rango = next(arista for arista in propiedades.findall(".//mxCell[@edge='1']")
+                     if unescape(arista.get("value")) == "<<rdfs:range>>")
+        union = propiedades.find(f".//mxCell[@id='{rango.get('target')}']")
+        self.assertEqual(union.get("value"), "⨆")
+        ramas = propiedades.findall(f".//mxCell[@source='{union.get('id')}']")
+        self.assertEqual(len(ramas), 4)
+        self.assertTrue(all("endArrow=diamondThin;" in rama.get("style") for rama in ramas))
+
+    def test_union_simple_distribuye_hasta_diez_clases_y_avisa_si_supera_el_limite(self):
+        for cantidad in (5, 10, 11):
+            with self.subTest(cantidad=cantidad):
+                grafo = Graph()
+                clase = URIRef("https://example.org#Resultado")
+                union, lista = BNode(), BNode()
+                alternativas = [URIRef(f"https://example.org#Clase{n}") for n in range(cantidad)]
+                Collection(grafo, lista, alternativas)
+                grafo.add((clase, RDFS.subClassOf, union))
+                grafo.add((union, OWL.unionOf, lista))
+                documento = crear_diagrama((grafo, Graph()), [], [], [])
+                pagina = documento.find("diagram[@id='axiomas']")
+                operador = pagina.find(".//mxCell[@value='⨆']")
+                if cantidad == 11:
+                    self.assertIsNone(operador)
+                    texto = next(celda.get("value") for celda in pagina.iter("mxCell")
+                                 if "Vista resumida" in celda.get("value", ""))
+                    self.assertTrue(all(f"Clase{n}" in texto for n in range(10)))
+                    self.assertIn("lista incompleta o abreviada", " ".join(texto.split()))
+                    continue
+
+                ramas = pagina.findall(f".//mxCell[@source='{operador.get('id')}']")
+                destinos = [pagina.find(f".//object[@id='{rama.get('target')}']") for rama in ramas]
+                self.assertEqual({destino.get("label") for destino in destinos},
+                                 {f"Clase{n}" for n in range(cantidad)})
+                filas = {destino.find("mxCell/mxGeometry").get("y") for destino in destinos}
+                self.assertEqual(len(filas), 1 if cantidad == 5 else 2)
+
+    def test_owl_thing_puede_ser_extremo_de_una_propiedad(self):
+        clase = URIRef("https://example.org#Clase")
+        propiedad = Entidad(URIRef("https://example.org#relacion"), "objeto", (OWL.Thing,), (clase,))
+        documento = crear_diagrama((Graph(), Graph()), [], [Fila(propiedad, None)], [])
+        pagina = documento.find("diagram[@id='dominios']")
+        origen = pagina.find(".//object[@label='owl:Thing']")
+        destino = pagina.find(".//object[@label='Clase']")
+        flecha = pagina.find(".//mxCell[@edge='1'][@value='relacion']")
+        self.assertEqual((flecha.get("source"), flecha.get("target")),
+                         (origen.get("id"), destino.get("id")))
+
+    def test_ramas_independientes_y_clases_aisladas_aprovechan_el_ancho(self):
+        grafo = Graph()
+        filas = []
+        for numero in range(4):
+            padre = URIRef(f"https://example.org#Padre{numero}")
+            hijo = URIRef(f"https://example.org#Hijo{numero}")
+            grafo.add((hijo, RDFS.subClassOf, padre))
+            pred = URIRef(f"https://example.net#Padre{numero}")
+            filas.append(Fila(Entidad(padre, "clase"), Entidad(pred, "clase")))
+            filas.append(Fila(Entidad(hijo, "clase"), None))
+        filas.extend(Fila(Entidad(URIRef(f"https://example.org#Aislada{n}"), "clase"), None)
+                     for n in range(10))
+        documento = crear_diagrama((grafo, Graph()), filas, [], [])
+        jerarquia = documento.find("./diagram[@id='jerarquia']")
+        cajas = [caja for caja in jerarquia.findall(".//object")
+                 if caja.get("label", "").startswith(("gold:", "pred:"))]
+        posiciones = {caja.get("label").split("\n")[0]: caja.find("mxCell/mxGeometry")
+                      for caja in cajas}
+        for grupo in ("Padre", "Aislada"):
+            primera, segunda = (posiciones[f"gold:{grupo}{n}"] for n in range(2))
+            self.assertEqual(primera.get("y"), segunda.get("y"))
+            self.assertNotEqual(primera.get("x"), segunda.get("x"))
+        self.assertEqual(len(cajas), 18)
+        self.assertGreater(float(posiciones["gold:Padre0"].get("x")),
+                           float(posiciones["gold:Hijo1"].get("x")))
+        primeras_flechas = jerarquia.findall(".//mxCell[@edge='1']")[:3]
+        carriles = set()
+        for flecha in primeras_flechas:
+            self.assertIn("edgeStyle=segmentEdgeStyle;", flecha.get("style"))
+            giro, llegada = flecha.findall("mxGeometry/Array/mxPoint")
+            self.assertEqual(giro.get("y"), llegada.get("y"))
+            carriles.add(giro.get("y"))
+        self.assertEqual(len(carriles), 3)
 
 
 if __name__ == "__main__":

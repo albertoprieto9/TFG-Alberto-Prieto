@@ -20,7 +20,7 @@ from rdflib import BNode, URIRef
 from rdflib.namespace import OWL, RDF, RDFS
 
 from inspeccionar_entradas import (
-    DATOS_AWO, crear_indice_nombres, leer_csv, leer_ontologia, resolver_nombre,
+    DATOS_AWO, crear_indice_clases, crear_indice_nombres, leer_csv, leer_ontologia, resolver_nombre,
 )
 
 
@@ -401,8 +401,8 @@ if __name__ == "__main__":
     filas_clases = leer_csv(
         DATOS_AWO / "class_best_matching.csv", ("Gold_term", "Pre_term")
     )
-    indice_clases_referencia = crear_indice_nombres(referencia, (OWL.Class,))
-    indice_clases_generada = crear_indice_nombres(generada, (OWL.Class,))
+    indice_clases_referencia = crear_indice_clases(referencia)
+    indice_clases_generada = crear_indice_clases(generada)
 
     documento, raiz = crear_documento()
     clases_referencia = {}

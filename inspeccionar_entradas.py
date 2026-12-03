@@ -77,8 +77,8 @@ def mostrar_ontologia(grafo: Graph, titulo: str) -> None:
             print(f"      {nombre}: {texto or 'sin declaración explícita'}")
 
 
-def crear_indice_nombres(grafo: Graph, tipos: tuple[URIRef, ...]) -> dict:
-    """Indexa nombres exactos de entidades con IRI y declaración de tipo.
+def crear_indice_nombres(grafo: Graph, tipos: tuple[URIRef, ...], *, iris_adicionales=()) -> dict:
+    """Indexa nombres exactos de entidades declaradas y de las IRI adicionales.
 
     Conserva todas las candidatas y el motivo de cada coincidencia. No normaliza
     mayúsculas, espacios o signos; las etiquetas se comparan por su texto en
@@ -88,6 +88,7 @@ def crear_indice_nombres(grafo: Graph, tipos: tuple[URIRef, ...]) -> dict:
         entidad for tipo in tipos for entidad in grafo.subjects(RDF.type, tipo)
         if isinstance(entidad, URIRef)
     }
+    entidades.update(iri for iri in iris_adicionales if isinstance(iri, URIRef))
     indice = {}
     for entidad in sorted(entidades, key=str):
         iri = str(entidad)
@@ -102,6 +103,17 @@ def crear_indice_nombres(grafo: Graph, tipos: tuple[URIRef, ...]) -> dict:
             if nombre:
                 indice.setdefault(nombre, {}).setdefault(entidad, set()).add(motivo)
     return indice
+
+
+def crear_indice_clases(grafo: Graph) -> dict:
+    """Incluye clases nombradas usadas en el dominio o rango de propiedades."""
+    mencionadas = set()
+    for propiedad in grafo.subjects(RDF.type, OWL.ObjectProperty):
+        mencionadas.update(grafo.objects(propiedad, RDFS.domain))
+        mencionadas.update(grafo.objects(propiedad, RDFS.range))
+    for propiedad in grafo.subjects(RDF.type, OWL.DatatypeProperty):
+        mencionadas.update(grafo.objects(propiedad, RDFS.domain))
+    return crear_indice_nombres(grafo, (OWL.Class,), iris_adicionales=mencionadas)
 
 
 def resolver_nombre(nombre: str, indice: dict) -> tuple[str, dict]:
@@ -204,13 +216,13 @@ def main() -> int:
         print(f"ERROR: {error}", file=sys.stderr)
         return 1
 
-    print("Primer lector del TFG: dos ontologías y tres CSV originales")
+    print("Primer lector del TFG: dos ontologías y tres CSV de entrada")
     mostrar_ontologia(referencia, "Ontología de referencia")
     mostrar_ontologia(generada, "Ontología generada")
     mostrar_correspondencias(
         clases, "Correspondencias de clases",
-        crear_indice_nombres(referencia, (OWL.Class,)),
-        crear_indice_nombres(generada, (OWL.Class,)),
+        crear_indice_clases(referencia),
+        crear_indice_clases(generada),
     )
     tipos_propiedad = (OWL.ObjectProperty, OWL.DatatypeProperty)
     indice_prop_gold = crear_indice_nombres(referencia, tipos_propiedad)

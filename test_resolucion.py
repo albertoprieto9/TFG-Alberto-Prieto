@@ -6,7 +6,7 @@ from rdflib import BNode, Graph, Literal, URIRef
 from rdflib.namespace import OWL, RDF, RDFS
 
 from inspeccionar_entradas import (
-    DATOS_AWO, consultar_propiedad, crear_indice_nombres, leer_csv, leer_ontologia,
+    DATOS_AWO, consultar_propiedad, crear_indice_clases, crear_indice_nombres, leer_csv, leer_ontologia,
     resolver_nombre,
 )
 
@@ -51,7 +51,10 @@ class ResolucionTest(unittest.TestCase):
             ("class_best_matching.csv", (OWL.Class,)),
             ("property_best_matching.csv", (OWL.ObjectProperty, OWL.DatatypeProperty)),
         ):
-            indices = (crear_indice_nombres(gold, tipos), crear_indice_nombres(pred, tipos))
+            if tipos == (OWL.Class,):
+                indices = (crear_indice_clases(gold), crear_indice_clases(pred))
+            else:
+                indices = (crear_indice_nombres(gold, tipos), crear_indice_nombres(pred, tipos))
             for fila in leer_csv(DATOS_AWO / archivo, ("Gold_term", "Pre_term")):
                 for campo, indice in zip(("Gold_term", "Pre_term"), indices):
                     self.assertEqual(resolver_nombre(fila[campo], indice)[0], "única")

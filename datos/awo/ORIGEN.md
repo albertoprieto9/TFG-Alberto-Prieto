@@ -1,7 +1,9 @@
 # Procedencia del ejemplo AWO
 
-Copias preparadas el 29 de octubre de 2026. Los cinco archivos de entrada
-coinciden byte a byte con las fuentes del benchmark conservadas en el proyecto.
+Copias preparadas el 29 de octubre de 2026 a partir de las fuentes indicadas a
+continuación. El CSV local de correspondencias de clases incluye una fila añadida
+para la demostración, `PlantParts,PlantPart,manual,`. La puntuación queda vacía
+porque la correspondencia se seleccionó manualmente.
 
 Repositorio: [CQ4OE](https://github.com/oeg-upm/cq4oe-benchmark).  
 Autores según su `CITATION.cff`: Jiayi Li, Ziyuan Wang, Daniel Garijo y
@@ -26,7 +28,9 @@ ontología AWO original completa. Ambos archivos OWL usan RDF/XML. Las ontologí
 generadas y las puntuaciones de los informes son resultados publicados por el
 benchmark, no generación ni evaluación realizadas por este lector.
 
-## SHA-256 de las copias de entrada
+## SHA-256 de las copias iniciales
+
+La suma del CSV de clases corresponde a la copia anterior a la fila manual.
 
 ```text
 AF71C471EB68ADD586D307CB0E0ED8DEEBD988047C7F3A1C1872360ED4B75C05  awo-referencia.owl
