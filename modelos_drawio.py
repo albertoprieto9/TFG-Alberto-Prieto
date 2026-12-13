@@ -133,74 +133,103 @@ def inventario(grafo):
     return entidades
 
 
+TIPOS_PROPIEDAD = {"objeto": "ObjectProperty", "datos": "DatatypeProperty"}
+
+
+def _resolver_par(nombres, indices, inventarios, tipos, archivo, avisos):
+    """Resuelve Gold y Pred por separado. Ambos nombres deben ser unívocos."""
+    par = []
+    for lado, texto, indice, entidades in zip(("Gold", "Pred"), nombres, indices, inventarios):
+        estado, candidatas = resolver_nombre(texto, indice)
+        if estado == "única":
+            iri = next(iter(candidatas))
+            opciones = [entidades[(iri, t)] for t in tipos if (iri, t) in entidades]
+            if len(opciones) == 1:
+                par.append(opciones[0])
+                continue
+            estado = "tipo ambiguo o entidad fuera del inventario"
+        avisos.append(f"{archivo.name}: {nombres[0]} ↔ {nombres[1]} · {lado} {estado}")
+        return None
+    return tuple(par)
+
+
+def _indexar_informes(archivo, indices, inventarios, avisos):
+    """Agrupa los estados por identidad OWL, aunque los CSV usen nombres distintos."""
+    informes = defaultdict(set)
+    columnas = ("GoldPredicate", "PredPredicate", "DomainStatus", "RangeStatus")
+    for fila in leer_csv(archivo, columnas):
+        nombres = (fila["GoldPredicate"], fila["PredPredicate"])
+        par = _resolver_par(nombres, indices, inventarios, TIPOS_PROPIEDAD, archivo, avisos)
+        if par is None:
+            continue
+        gold, pred = par
+        tipo_csv = fila.get("PropertyType", "")
+        if gold.tipo != pred.tipo or tipo_csv not in ("", TIPOS_PROPIEDAD[gold.tipo]):
+            avisos.append(f"{archivo.name}: {nombres[0]} ↔ {nombres[1]} · tipo incompatible")
+            continue
+        clave = (gold.iri, pred.iri, gold.tipo)
+        informes[clave].add((fila["DomainStatus"], fila["RangeStatus"]))
+
+    univocos = {}
+    for clave, estados in informes.items():
+        if len(estados) == 1:
+            univocos[clave] = next(iter(estados))
+        else:
+            gold_iri, pred_iri, _ = clave
+            avisos.append(f"{archivo.name}: informes contradictorios para "
+                          f"{nombre(gold_iri)} ↔ {nombre(pred_iri)}")
+    return univocos
+
+
+def _filas_comparadas(archivo, indices, inventarios, tipos, avisos, informes=None):
+    """Conserva una fila por pareja y añade las entidades que quedaron sin pareja."""
+    usadas = [set(), set()]
+    resultado = []
+    vistos = set()
+    for fila in leer_csv(archivo, ("Gold_term", "Pre_term")):
+        nombres = (fila["Gold_term"], fila["Pre_term"])
+        par = _resolver_par(nombres, indices, inventarios, tipos, archivo, avisos)
+        if par is None or par in vistos:
+            continue
+        vistos.add(par)
+        gold, pred = par
+        informe = None
+        if informes is not None and gold.tipo == pred.tipo:
+            informe = informes.get((gold.iri, pred.iri, gold.tipo))
+        resultado.append(Fila(gold, pred, informe))
+        for i, entidad in enumerate(par):
+            usadas[i].add(entidad)
+    for i, entidades in enumerate(inventarios):
+        adicionales = sorted(
+            (e for e in entidades.values() if e.tipo in tipos and e not in usadas[i]),
+            key=lambda e: (nombre(e.iri).casefold(), str(e.iri), e.tipo),
+        )
+        resultado.extend(Fila(e, None) if i == 0 else Fila(None, e) for e in adicionales)
+    return resultado
+
+
 def cargar(args):
     grafos = (
         leer_ontologia(args.referencia, args.formato_referencia),
         leer_ontologia(args.generada, args.formato_generada),
     )
     inventarios = tuple(inventario(grafo) for grafo in grafos)
-    informes = defaultdict(list)
-    columnas = ("GoldPredicate", "PredPredicate", "DomainStatus", "RangeStatus")
-    for fila in leer_csv(args.dominios_rangos, columnas):
-        clave = (fila["GoldPredicate"], fila["PredPredicate"], fila.get("PropertyType", ""))
-        informes[clave].append((fila["DomainStatus"], fila["RangeStatus"]))
     avisos = []
-    filas = []
-    for archivo, tipos in ((args.clases, (OWL.Class,)),
-                           (args.propiedades, (OWL.ObjectProperty, OWL.DatatypeProperty))):
-        if tipos == (OWL.Class,):
-            indices = tuple(crear_indice_clases(grafo) for grafo in grafos)
-            etiquetas = ("clase",)
-        else:
-            indices = tuple(crear_indice_nombres(grafo, tipos) for grafo in grafos)
-            etiquetas = ("objeto", "datos")
-        usadas = [set(), set()]
-        resultado = []
-        vistos = set()
-        for fila in leer_csv(archivo, ("Gold_term", "Pre_term")):
-            nombres = (fila["Gold_term"], fila["Pre_term"])
-            par = []
-            for etiqueta, indice, entidades in zip(nombres, indices, inventarios):
-                estado, candidatas = resolver_nombre(etiqueta, indice)
-                if estado != "única":
-                    break
-                iri = next(iter(candidatas))
-                opciones = [entidades[(iri, t)] for t in etiquetas if (iri, t) in entidades]
-                if len(opciones) != 1:
-                    estado = "tipo ambiguo o entidad fuera del inventario"
-                    break
-                par.append(opciones[0])
-            if len(par) != 2:
-                avisos.append(f"{archivo.name}: {nombres[0]} ↔ {nombres[1]} · {estado}")
-                continue
-            gold, pred = par
-            clave = tuple(par)
-            if clave in vistos:
-                continue
-            vistos.add(clave)
-            informe = None
-            if gold.tipo == pred.tipo and gold.tipo != "clase":
-                tipo = "ObjectProperty" if gold.tipo == "objeto" else "DatatypeProperty"
-                estados = informes.get((*nombres, tipo), []) + informes.get((*nombres, ""), [])
-                if len(estados) == 1:
-                    informe = estados[0]
-                elif estados:
-                    avisos.append(f"Informe duplicado: {nombres[0]} ↔ {nombres[1]}")
-            resultado.append(Fila(gold, pred, informe))
-            for i, entidad in enumerate(par):
-                usadas[i].add(entidad)
-        for i, entidades in enumerate(inventarios):
-            adicionales = sorted(
-                (e for e in entidades.values() if e.tipo in etiquetas and e not in usadas[i]),
-                key=lambda e: (nombre(e.iri).casefold(), str(e.iri), e.tipo),
-            )
-            resultado.extend(Fila(e, None) if i == 0 else Fila(None, e) for e in adicionales)
-        filas.append(resultado)
-    return grafos, *filas, avisos
+    indices_clases = tuple(crear_indice_clases(grafo) for grafo in grafos)
+    clases = _filas_comparadas(args.clases, indices_clases, inventarios, ("clase",), avisos)
+
+    tipos_owl = (OWL.ObjectProperty, OWL.DatatypeProperty)
+    indices_propiedades = tuple(crear_indice_nombres(grafo, tipos_owl) for grafo in grafos)
+    informes = _indexar_informes(args.dominios_rangos, indices_propiedades, inventarios, avisos)
+    propiedades = _filas_comparadas(
+        args.propiedades, indices_propiedades, inventarios, TIPOS_PROPIEDAD, avisos, informes
+    )
+    return grafos, clases, propiedades, avisos
 
 
 PALETA = {"gold": ("#FFE3BB", "#BA7319"), "pred": ("#D5E9FF", "#438BC7"),
           "par": ("#DDEEDB", "#398553"), "neutro": ("#F4F4F4", "#999999"),
+          "pareja_csv": ("#EEE7FA", "#7656A1"),
           "cambio": ("#F6D8D3", "#BE675A"), "revisar": ("#FFF2BE", "#B78B23")}
 TEXTO = "text;html=0;whiteSpace=wrap;overflow=hidden;align=left;verticalAlign=middle;spacingLeft=8;"
 

@@ -27,28 +27,62 @@ ejecuta los scripts dentro de un entorno virtual. El proyecto usa
 
 ## Diagrama de comparación
 
-El resultado es `salidas/modelo_dos_vistas.drawio`, con tres pestañas. Ábrelo desde
+El resultado es `salidas/modelo_dos_vistas.drawio`, con cuatro pestañas. Ábrelo desde
 **Archivo → Abrir** en draw.io.
 
 - **Jerarquía de clases.** Gold queda a la izquierda, Pred a la derecha y las parejas
   unívocas del CSV en el centro. El triángulo hueco apunta a la superclase. El naranja
   indica un axioma explícito de Gold, el azul uno de Pred y el verde uno declarado en
-  ambos lados. Las parejas múltiples conservan un nodo separado por IRI y se enlazan
+  ambos lados. Las dos casillas junto al origen de la flecha permiten leer esa misma
+  información sin color. Se rellena la izquierda si Gold declara la relación y la
+  derecha si la declara Pred. Una caja con dos nombres indica una pareja del CSV,
+  aunque solo una ontología declare la relación.
+  Las parejas múltiples conservan un nodo separado por IRI y se enlazan
   en gris. Si hay varias ramas independientes, se aprovecha el ancho colocándolas
   en paralelo y repartiendo las clases aisladas en una cuadrícula por procedencia.
   El enlace «Ver axiomas de clase» abre el detalle.
 - **Propiedades por dominio.** Agrupa primero por el único dominio nombrado de Pred y
   usa Gold cuando Pred carece de uno. Las dos columnas alinean las parejas del CSV.
-  La flecha de objeto va del dominio al rango declarado. Los atributos con dominio
-  y rango nombrados aparecen debajo de su clase. Los estados del informe se copian
-  del CSV correspondiente.
+  La flecha de objeto va del dominio al rango declarado. Si se declaran ambos y
+  alguno es una unión (⨆) o intersección (⨅) de dos a diez clases nombradas, la
+  flecha conecta con el círculo del grupo. Las ramas discontinuas indican sus
+  miembros. Si la lista contiene una sola clase, se muestra con una nota.
+  Los atributos con dominio y rango nombrados aparecen debajo de su clase.
+  Los estados del informe se copian del CSV correspondiente.
 - **Axiomas de clase.** Muestra las restricciones y expresiones de clase por
-  procedencia. Incluye un enlace de vuelta a la jerarquía.
+  procedencia. Una restricción de objeto simple con una clase nombrada como destino
+  se representa mediante una flecha discontinua. El rótulo combina `sub` (subclase)
+  o `eq` (equivalencia) con `some` (existencial) o `all` (universal).
+  Si el OWL declara ambos axiomas, se conservan las dos flechas.
+  Incluye un enlace de vuelta a la jerarquía.
+- **Propiedades · Experimental.** Reúne las flechas en bloques por dominio.
+  Las cajas con degradado representan parejas unívocas de clases. Las dos casillas
+  indican qué OWL aporta cada recorrido, con Gold a la izquierda y Pred a la derecha.
+  La columna derecha identifica cada propiedad o pareja y muestra los estados del
+  informe cuando se han podido asociar. El enlace «Vista por filas» abre la vista
+  anterior para contrastar las declaraciones.
+
+La vista experimental comparte una flecha verde cuando la pareja de propiedades
+es unívoca y tanto los dominios como los rangos nombrados forman parejas unívocas
+en el mismo sentido. Los sentidos opuestos se dibujan por separado. Un bucle
+indica que dominio y rango son la misma clase. Si falta un extremo en uno de los
+OWL, se indican las declaraciones disponibles y se evita inventar una conexión.
+Los bloques de dominio reúnen hasta cinco recorridos. Al repetirse un destino o
+superarse ese límite se inicia otro bloque. Los atributos y las expresiones
+complejas se agrupan por separado.
+
+Las clases y propiedades con códigos como `SWO_9001002` muestran también su
+`rdfs:label` cuando está disponible en esa ontología. Se priorizan las etiquetas
+en español, luego en inglés, sin idioma y por último en otros idiomas.
+En las cajas de clase se pueden consultar la IRI completa y la etiqueta
+al pasar el cursor.
 
 Las restricciones de objeto `some` y `all`, las uniones y las intersecciones tienen
 representación gráfica para expresiones acotadas. Las uniones e intersecciones
-simples con hasta diez clases se dibujan en filas de hasta cinco. Los casos fuera
-del alcance del dibujo se muestran como resumen. En grafos densos, la disposición
+simples con hasta diez clases se dibujan en filas de hasta cinco en los axiomas
+de clase. En propiedades con ambos extremos declarados se distribuyen a los lados
+de la flecha. Los casos fuera del alcance del dibujo se muestran como resumen.
+En grafos densos, la disposición
 puede requerir ajustes manuales.
 
 ## Generar AWO, SWO, VGO y ODRL
@@ -135,6 +169,18 @@ y `PlantPart`, identificada mediante `Method=manual` y sin puntuación.
 | `class_best_matching.csv` | Correspondencias entre clases. |
 | `property_best_matching.csv` | Correspondencias entre propiedades. |
 | `triple_layer3_pairs.csv` | Estados publicados de la comparación de dominio y rango. |
+
+El generador busca los nombres de ambos CSV de propiedades en cada OWL por
+nombre local de la IRI o por `rdfs:label`, con coincidencia exacta. Para asociar
+los estados utiliza la IRI Gold, la IRI Pred y el tipo de propiedad. Por ejemplo,
+en AWO la etiqueta `is eaten by` y el nombre local `isEatenBy` identifican la misma
+propiedad Pred. Si falta `PropertyType` o está vacío, el tipo se obtiene de las
+declaraciones OWL de ambos lados.
+
+Las filas con los mismos estados para una pareja se consolidan. Si los estados
+se contradicen, el generador conserva la pareja sin asignarle una evaluación y
+emite un aviso. También avisa si un nombre es ambiguo, no se puede resolver o
+el tipo del informe es incompatible con las declaraciones OWL.
 
 En las tres propuestas anteriores, el naranja y el azul identifican elementos de Gold y Pred sin pareja resuelta, respectivamente. El verde indica una correspondencia del CSV. El rosa indica una diferencia detectada al comparar declaraciones explícitas y el ámbar indica una expresión que requiere revisión.
 
