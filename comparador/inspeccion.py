@@ -7,7 +7,7 @@ from rdflib import BNode, Graph, URIRef
 from rdflib.namespace import OWL, RDF, RDFS
 
 from comparador.argumentos import crear_argumentos
-from comparador.entradas import DATOS_AWO, leer_csv, leer_ontologia
+from comparador.entradas import leer_csv, leer_ontologia
 from comparador.resolucion import (
     consultar_propiedad,
     crear_indice_clases,

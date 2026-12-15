@@ -25,19 +25,49 @@ COLORES_SUBCLASE = {"pred": "#5CA5E0", "par": "#124425"}
 COLORES_INDICADOR = {"gold": "#99530B", "pred": "#1466AE", "par": "#124425"}
 IDENTIFICADOR_NUMERICO = re.compile(r"(?:[A-Za-z][A-Za-z0-9]*[_-])?\d+")
 
-PALETA = {"gold": ("#FFE3BB", "#BA7319"), "pred": ("#D5E9FF", "#438BC7"),
-          "par": ("#DDEEDB", "#398553"), "neutro": ("#F4F4F4", "#999999"),
-          "pareja_csv": ("#EEE7FA", "#7656A1"),
-          "cambio": ("#F6D8D3", "#BE675A"), "revisar": ("#FFF2BE", "#B78B23")}
+PALETA = {
+    "gold": ("#FFE3BB", "#BA7319"),
+    "pred": ("#D5E9FF", "#438BC7"),
+    "par": ("#DDEEDB", "#398553"),
+    "neutro": ("#F4F4F4", "#999999"),
+    "pareja_csv": ("#EEE7FA", "#7656A1"),
+}
 TEXTO = "text;html=0;whiteSpace=wrap;overflow=hidden;align=left;verticalAlign=middle;spacingLeft=8;"
 
 
-class Pagina:
-    def __init__(self, doc, identificador, titulo):
-        self.id = identificador
+def etiqueta_recurso(grafo, iri):
+    """Añade contexto a códigos numéricos con una etiqueta distinta del nombre local."""
+    local = nombre(iri)
+    if not IDENTIFICADOR_NUMERICO.fullmatch(local):
+        return ""
+    prioridades = {"es": 0, "en": 1, "": 2}
+    candidatas = []
+    for valor in grafo.objects(iri, RDFS.label):
+        if not isinstance(valor, Literal):
+            continue
+        texto = " ".join(str(valor).split())
+        if texto and texto.casefold() != local.casefold():
+            idioma = (valor.language or "").split("-", 1)[0].lower()
+            candidatas.append((prioridades.get(idioma, 3), texto.casefold(), texto))
+    return min(candidatas)[2] if candidatas else ""
+
+
+def con_etiqueta(texto, grafo, iri, limite):
+    etiqueta = etiqueta_recurso(grafo, iri)
+    if len(etiqueta) > limite:
+        etiqueta = etiqueta[:limite - 1].rstrip() + "…"
+    return f"{texto}\n{etiqueta}" if etiqueta else texto
+
+
+class Vista:
+    """Construye una página de draw.io con figuras y conectores editables."""
+
+    def __init__(self, documento, identificador, titulo, grafos=()):
+        self.grafos = grafos
         self.numero = 1
-        pagina = ET.SubElement(doc, "diagram", id=identificador, name=titulo)
-        modelo = ET.SubElement(pagina, "mxGraphModel", page="0", grid="1", gridSize="10", tooltips="1")
+        pagina = ET.SubElement(documento, "diagram", id=identificador, name=titulo)
+        modelo = ET.SubElement(pagina, "mxGraphModel", page="0", grid="1", gridSize="10",
+                               tooltips="1", background="#FFFFFF")
         self.raiz = ET.SubElement(modelo, "root")
         ET.SubElement(self.raiz, "mxCell", id="0")
         ET.SubElement(self.raiz, "mxCell", id="1", parent="0")
@@ -66,55 +96,6 @@ class Pagina:
         ET.SubElement(celda, "mxGeometry", {"as": "geometry", "x": str(x), "y": str(y),
                                             "width": str(ancho), "height": str(alto)})
         return identificador
-
-    def linea(self, origen, destino, tono=None, etiqueta=""):
-        estilo = "html=0;noEdgeStyle=1;exitX=1;exitY=0.5;entryX=0;entryY=0.5;"
-        if tono:
-            estilo += (
-                f"endArrow=classic;strokeColor={PALETA[tono][1]};strokeWidth=2;"
-                "fontSize=14;labelBackgroundColor=#FFFFFF;"
-            )
-        else:
-            estilo += "dashed=1;endArrow=none;strokeColor=#999999;"
-        enlace = ET.SubElement(self.raiz, "mxCell", id=self.siguiente(), parent="1", edge="1",
-                               source=origen, target=destino, value=etiqueta, style=estilo)
-        geo = ET.SubElement(enlace, "mxGeometry", {"as": "geometry", "relative": "1"})
-        if etiqueta:
-            ET.SubElement(geo, "mxPoint", {"as": "offset", "x": "0", "y": "-17"})
-
-
-def etiqueta_recurso(grafo, iri):
-    """Añade contexto a códigos numéricos con una etiqueta distinta del nombre local."""
-    local = nombre(iri)
-    if not IDENTIFICADOR_NUMERICO.fullmatch(local):
-        return ""
-    prioridades = {"es": 0, "en": 1, "": 2}
-    candidatas = []
-    for valor in grafo.objects(iri, RDFS.label):
-        if not isinstance(valor, Literal):
-            continue
-        texto = " ".join(str(valor).split())
-        if texto and texto.casefold() != local.casefold():
-            idioma = (valor.language or "").split("-", 1)[0].lower()
-            candidatas.append((prioridades.get(idioma, 3), texto.casefold(), texto))
-    return min(candidatas)[2] if candidatas else ""
-
-
-def con_etiqueta(texto, grafo, iri, limite):
-    etiqueta = etiqueta_recurso(grafo, iri)
-    if len(etiqueta) > limite:
-        etiqueta = etiqueta[:limite - 1].rstrip() + "…"
-    return f"{texto}\n{etiqueta}" if etiqueta else texto
-
-
-class Vista(Pagina):
-    """Añade conectores con puntos de paso a las figuras existentes."""
-
-    def __init__(self, documento, identificador, titulo, grafos=()):
-        super().__init__(documento, identificador, titulo)
-        self.grafos = grafos
-        modelo = documento[-1].find("mxGraphModel")
-        modelo.set("background", "#FFFFFF")
 
     def texto(self, texto, x, y, ancho, alto=28, tam=14, fuerte=False):
         return self.caja(texto, x, y, ancho, alto, tam=tam, fuerte=fuerte)

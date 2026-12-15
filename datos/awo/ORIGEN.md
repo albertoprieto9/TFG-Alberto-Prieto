@@ -40,6 +40,7 @@ C10961439393C31CB929E8B70EDA1E56E0A3AD46E712317ECC8B2A052A327B3D  awo-generada.o
 752A45F8ED9EF7CE5B1E52D727D4C0DF0F5CCFE4657BC3734E48CEDECDDF3B10  triple_layer3_pairs.csv
 ```
 
-La copia de la maqueta manual está separada en
-`../../docs/comparacion-awo-manualv1.xml`: es una elaboración del estudiante
-durante las prácticas asistidas, basada en estos datos y en la notación Chowlk.
+La maqueta manual de AWO se conserva en el historial del proyecto
+(revisión `9e6daf9`, `docs/comparacion-awo-manualv1.xml`). Es una elaboración
+del estudiante durante las prácticas asistidas, basada en estos datos y en la
+notación Chowlk.

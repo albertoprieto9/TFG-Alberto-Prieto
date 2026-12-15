@@ -160,37 +160,9 @@ El comando de terminal usa la misma función y muestra sus opciones con `--help`
 Los programas anteriores también pueden seguir importando la función desde
 `modelo_dos_vistas`.
 
-## Propuestas anteriores
-
-```powershell
-poetry run python modelo_filas.py
-poetry run python modelo_diferencias.py
-poetry run python modelo_por_clase.py
-```
-
-Cada script genera su archivo homónimo `.drawio` en `salidas/`.
-
-| Script | Vista | Qué permite examinar |
-| --- | --- | --- |
-| `modelo_filas.py` | Flechas en paralelo | Comparar ambos lados en la misma fila. |
-| `modelo_diferencias.py` | Matriz de cambios | Localizar qué campo cambia, dominio o rango, en una vista compacta. |
-| `modelo_por_clase.py` | Agrupación por rango | Examinar qué propiedades llegan a la misma clase. |
-
-Las implementaciones anteriores se conservan en [prototipos/](prototipos/).
-Los tres comandos reutilizan la lectura y comparación de `comparador/` y las
-funciones de dibujo de `prototipos/libro.py`. La vista principal prioriza las
-propiedades emparejadas que requieren revisión. La pestaña **Detalle** reúne los
-resultados del informe, las expresiones complejas y las filas que quedan fuera
-de la vista principal. Usa `--filas N` para ajustar el máximo de propiedades
-visibles, de 2 a 60, o `--help` para consultar las opciones de entrada y salida.
-
-El ejercicio histórico `practica_drawio.py` conserva su comparación por texto
-para reproducir el primer dibujo de AWO. Para comparar por IRI utiliza el
-generador actual.
-
 ## Datos e interpretación
 
-Por defecto, los scripts utilizan el caso *African Wildlife Ontology* de [CQ4OE](datos/awo/ORIGEN.md).
+Por defecto, el comparador utiliza el caso *African Wildlife Ontology* de [CQ4OE](datos/awo/ORIGEN.md).
 El CSV de clases del ejemplo añade una correspondencia manual entre `PlantParts`
 y `PlantPart`, identificada mediante `Method=manual` y sin puntuación.
 
@@ -213,9 +185,7 @@ se contradicen, el generador conserva la pareja sin asignarle una evaluación y
 emite un aviso. También avisa si un nombre es ambiguo, no se puede resolver o
 el tipo del informe es incompatible con las declaraciones OWL.
 
-En las tres propuestas anteriores, el naranja y el azul identifican elementos de Gold y Pred sin pareja resuelta, respectivamente. El verde indica una correspondencia del CSV. El rosa indica una diferencia detectada al comparar declaraciones explícitas y el ámbar indica una expresión que requiere revisión.
-
-Las propiedades de objeto con un dominio y un rango nombrados y únicos se muestran con una flecha. Las propiedades de datos se identifican como atributos o mediante el nombre de la propiedad y su tipo de dato, según la vista. Las expresiones complejas se muestran en **Axiomas de clase** o en **Propiedades por dominio**, según el axioma al que pertenecen. Las propuestas anteriores las muestran en **Detalle**. Las correspondencias del CSV no constituyen axiomas de equivalencia OWL. El prototipo compara declaraciones explícitas y conserva los estados del informe sin recalcularlos.
+Las propiedades de objeto con un dominio y un rango nombrados y únicos se muestran con una flecha. Las propiedades de datos se identifican como atributos o mediante el nombre de la propiedad y su tipo de dato, según la vista. Las expresiones complejas se muestran en **Axiomas de clase** o en **Propiedades por dominio**, según el axioma al que pertenecen. Las correspondencias del CSV no constituyen axiomas de equivalencia OWL. El prototipo compara declaraciones explícitas y conserva los estados del informe sin recalcularlos.
 
 ## Comprobaciones y ejecución con Docker
 
@@ -228,7 +198,15 @@ Para ejecutar solo los casos extremos de CSV, usa
 `poetry run python -m unittest tests.test_csv.CasosCSVTest -v`.
 Las pruebas de exportación escriben en un directorio temporal.
 
-Si prefieres ejecutar el generador con Docker, arranca Docker Desktop y ejecuta el servicio `lector` con el script deseado.
+Para revisar los nombres y los axiomas de las entradas sin generar un dibujo,
+ejecuta el lector de diagnóstico desde la raíz del proyecto.
+
+```powershell
+poetry run python -m comparador.inspeccion
+```
+
+Con Docker Desktop en ejecución, el servicio `lector` inicia ese diagnóstico
+por defecto. Para generar el diagrama usa el siguiente comando.
 
 ```powershell
 docker compose -p tfg-prototipo run --build --rm lector python modelo_dos_vistas.py

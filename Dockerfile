@@ -6,4 +6,4 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY . .
 ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 PYTHONUTF8=1
-CMD ["python", "inspeccionar_entradas.py"]
+CMD ["python", "-m", "comparador.inspeccion"]

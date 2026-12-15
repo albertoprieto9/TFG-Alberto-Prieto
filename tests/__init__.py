@@ -1,1 +1,1 @@
-"""Pruebas del comparador y sus prototipos."""
+"""Pruebas del comparador de ontologías."""
