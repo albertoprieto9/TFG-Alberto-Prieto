@@ -1,12 +1,15 @@
-"""Comprueba la identificación de entidades, no su equivalencia lógica."""
+"""Resolución de nombres y consulta de dominios y rangos."""
 
 import unittest
 
 from rdflib import BNode, Graph, Literal, URIRef
 from rdflib.namespace import OWL, RDF, RDFS
 
-from inspeccionar_entradas import (
-    DATOS_AWO, consultar_propiedad, crear_indice_clases, crear_indice_nombres, leer_csv, leer_ontologia,
+from comparador.entradas import DATOS_AWO, leer_csv, leer_ontologia
+from comparador.resolucion import (
+    consultar_propiedad,
+    crear_indice_clases,
+    crear_indice_nombres,
     resolver_nombre,
 )
 
@@ -113,7 +116,3 @@ class ConsultaPropiedadTest(unittest.TestCase):
         eats = consultar_propiedad(gold, "eats", g_idx)
         self.assertEqual(len(eats["rangos"]), 1)
         self.assertIsInstance(eats["rangos"][0], BNode)
-
-
-if __name__ == "__main__":
-    unittest.main()

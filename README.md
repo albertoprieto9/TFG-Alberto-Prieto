@@ -115,14 +115,33 @@ foreach ($caso in 'swo', 'vgo', 'odrl') {
 Las salidas son `modelo_dos_vistas.drawio` para AWO y los archivos con sufijo
 `-swo`, `-vgo` y `-odrl` para los demás casos. Todos se guardan en `salidas/`.
 
-### Uso desde Python
+## Organización del código
+
+El comando `modelo_dos_vistas.py` recoge las rutas de la terminal y llama a
+`exportar_comparacion()`. El paquete `comparador/` contiene la implementación.
+
+| Módulo | Responsabilidad |
+|---|---|
+| [entradas.py](comparador/entradas.py) | Leer los OWL y comprobar las columnas y filas de los CSV. |
+| [resolucion.py](comparador/resolucion.py) | Localizar las IRI por nombre local o etiqueta y detectar ambigüedades. |
+| [comparacion.py](comparador/comparacion.py) | Construir el inventario, emparejar entidades y asociar las evaluaciones. |
+| [drawio/](comparador/drawio/) | Crear las páginas, las figuras y los enlaces del documento. |
+| [exportacion.py](comparador/exportacion.py) | Coordinar la comparación y guardar el XML generado. |
+
+Cada pestaña tiene un módulo en `comparador/drawio/`. La disposición de las
+clases está en `jerarquia.py`, las filas por dominio en `dominios.py`, los
+axiomas en `axiomas.py` y la comparación por bloques en `experimental.py`.
+Las vistas comparten las figuras de `elementos.py`, las expresiones OWL de
+`expresiones.py` y la representación de extremos de `propiedades.py`.
+
+## Uso desde Python
 
 Desde la carpeta del repositorio, `exportar_comparacion` recibe las rutas de los
 dos archivos de ontología, los tres CSV y el archivo de salida. Devuelve la ruta
 del `.drawio` generado y una tupla con los avisos de la comparación.
 
 ```python
-from modelo_dos_vistas import exportar_comparacion
+from comparador.exportacion import exportar_comparacion
 
 ruta, avisos = exportar_comparacion(
     referencia="datos/awo/awo-referencia.owl",
@@ -138,6 +157,8 @@ La lectura usa RDF/XML por defecto. Para una entrada en Turtle, indica
 `formato_referencia="turtle"` o `formato_generada="turtle"`, según corresponda.
 Los errores de entrada o de escritura se propagan a quien llama a la función.
 El comando de terminal usa la misma función y muestra sus opciones con `--help`.
+Los programas anteriores también pueden seguir importando la función desde
+`modelo_dos_vistas`.
 
 ## Propuestas anteriores
 
@@ -155,7 +176,17 @@ Cada script genera su archivo homónimo `.drawio` en `salidas/`.
 | `modelo_diferencias.py` | Matriz de cambios | Localizar qué campo cambia, dominio o rango, en una vista compacta. |
 | `modelo_por_clase.py` | Agrupación por rango | Examinar qué propiedades llegan a la misma clase. |
 
-Los tres scripts comparten la lectura, la comparación y las funciones de dibujo en `modelos_drawio.py`. La vista principal prioriza las propiedades emparejadas que requieren revisión. La pestaña **Detalle** reúne los resultados del informe, las expresiones complejas y las filas que quedan fuera de la vista principal. Usa `--filas N` para ajustar el máximo de propiedades visibles, de 2 a 60, o `--help` para consultar las opciones de entrada y salida.
+Las implementaciones anteriores se conservan en [prototipos/](prototipos/).
+Los tres comandos reutilizan la lectura y comparación de `comparador/` y las
+funciones de dibujo de `prototipos/libro.py`. La vista principal prioriza las
+propiedades emparejadas que requieren revisión. La pestaña **Detalle** reúne los
+resultados del informe, las expresiones complejas y las filas que quedan fuera
+de la vista principal. Usa `--filas N` para ajustar el máximo de propiedades
+visibles, de 2 a 60, o `--help` para consultar las opciones de entrada y salida.
+
+El ejercicio histórico `practica_drawio.py` conserva su comparación por texto
+para reproducir el primer dibujo de AWO. Para comparar por IRI utiliza el
+generador actual.
 
 ## Datos e interpretación
 
@@ -190,8 +221,12 @@ Las propiedades de objeto con un dominio y un rango nombrados y únicos se muest
 
 ```powershell
 poetry check --lock
-poetry run python -m unittest test_resolucion test_diagrama
+poetry run python -m unittest discover -s tests -v
 ```
+
+Para ejecutar solo los casos extremos de CSV, usa
+`poetry run python -m unittest tests.test_csv.CasosCSVTest -v`.
+Las pruebas de exportación escriben en un directorio temporal.
 
 Si prefieres ejecutar el generador con Docker, arranca Docker Desktop y ejecuta el servicio `lector` con el script deseado.
 

@@ -1,51 +1,19 @@
-"""Primer paso del prototipo: leer dos ontologías y tres informes originales.
+"""Inspecciona los dos OWL y los tres informes desde la terminal."""
 
-Esta versión muestra lo que contienen los archivos. No calcula correspondencias,
-no ejecuta razonamiento OWL y todavía no genera un diagrama.
-"""
-
-import argparse
 import csv
-from pathlib import Path
 import sys
 
-from rdflib import BNode, Graph, Literal, URIRef
+from rdflib import BNode, Graph, URIRef
 from rdflib.namespace import OWL, RDF, RDFS
 
-
-DATOS_AWO = Path(__file__).resolve().parent / "datos" / "awo"
-
-
-def leer_ontologia(ruta: Path, formato: str) -> Graph:
-    """Lee un archivo RDF local con el formato indicado, sin cargar imports."""
-    if not ruta.is_file():
-        raise ValueError(f"No se encuentra la ontología: {ruta}")
-    try:
-        return Graph().parse(source=ruta, format=formato)
-    except Exception as error:
-        raise ValueError(
-            f"No se puede leer {ruta.name} como {formato}: {error}"
-        ) from error
-
-
-def leer_csv(ruta: Path, columnas_necesarias: tuple[str, ...]) -> list[dict[str, str]]:
-    """Conserva las columnas y valores del informe, incluidos los campos vacíos."""
-    with ruta.open(encoding="utf-8-sig", newline="") as archivo:
-        lector = csv.DictReader(archivo)
-        cabecera = lector.fieldnames or []
-        if len(cabecera) != len(set(cabecera)):
-            raise ValueError(f"{ruta.name}: hay columnas duplicadas.")
-        faltan = set(columnas_necesarias) - set(cabecera)
-        if faltan:
-            raise ValueError(f"{ruta.name}: faltan columnas: {', '.join(sorted(faltan))}.")
-        filas = []
-        for fila in lector:
-            if None in fila or any(valor is None for valor in fila.values()):
-                raise ValueError(
-                    f"{ruta.name}, línea {lector.line_num}: número de campos incorrecto."
-                )
-            filas.append(fila)
-        return filas
+from comparador.argumentos import crear_argumentos
+from comparador.entradas import DATOS_AWO, leer_csv, leer_ontologia
+from comparador.resolucion import (
+    consultar_propiedad,
+    crear_indice_clases,
+    crear_indice_nombres,
+    resolver_nombre,
+)
 
 
 def describir_termino(termino) -> str:
@@ -77,55 +45,6 @@ def mostrar_ontologia(grafo: Graph, titulo: str) -> None:
             print(f"      {nombre}: {texto or 'sin declaración explícita'}")
 
 
-def crear_indice_nombres(grafo: Graph, tipos: tuple[URIRef, ...], *, iris_adicionales=()) -> dict:
-    """Indexa nombres exactos de entidades declaradas y de las IRI adicionales.
-
-    Conserva todas las candidatas y el motivo de cada coincidencia. No normaliza
-    mayúsculas, espacios o signos; las etiquetas se comparan por su texto en
-    cualquier idioma, ya que estos CSV no especifican un idioma.
-    """
-    entidades = {
-        entidad for tipo in tipos for entidad in grafo.subjects(RDF.type, tipo)
-        if isinstance(entidad, URIRef)
-    }
-    entidades.update(iri for iri in iris_adicionales if isinstance(iri, URIRef))
-    indice = {}
-    for entidad in sorted(entidades, key=str):
-        iri = str(entidad)
-        local = iri.rsplit("#", 1)[-1] if "#" in iri else iri.rstrip("/").rsplit("/", 1)[-1]
-        nombres = [(local, "nombre local")]
-        nombres.extend(
-            (str(etiqueta), "rdfs:label")
-            for etiqueta in grafo.objects(entidad, RDFS.label)
-            if isinstance(etiqueta, Literal)
-        )
-        for nombre, motivo in nombres:
-            if nombre:
-                indice.setdefault(nombre, {}).setdefault(entidad, set()).add(motivo)
-    return indice
-
-
-def crear_indice_clases(grafo: Graph) -> dict:
-    """Incluye clases nombradas usadas en el dominio o rango de propiedades."""
-    mencionadas = set()
-    for propiedad in grafo.subjects(RDF.type, OWL.ObjectProperty):
-        mencionadas.update(grafo.objects(propiedad, RDFS.domain))
-        mencionadas.update(grafo.objects(propiedad, RDFS.range))
-    for propiedad in grafo.subjects(RDF.type, OWL.DatatypeProperty):
-        mencionadas.update(grafo.objects(propiedad, RDFS.domain))
-    return crear_indice_nombres(grafo, (OWL.Class,), iris_adicionales=mencionadas)
-
-
-def resolver_nombre(nombre: str, indice: dict) -> tuple[str, dict]:
-    """Devuelve el estado y todas las candidatas, sin elegir entre ambigüedades."""
-    candidatas = indice.get(nombre, {})
-    if not candidatas:
-        return "sin resolver", candidatas
-    if len(candidatas) > 1:
-        return "ambiguo", candidatas
-    return "única", candidatas
-
-
 def mostrar_resolucion(nombre: str, indice: dict, lado: str) -> None:
     estado, candidatas = resolver_nombre(nombre, indice)
     print(f"    {lado}: {estado}")
@@ -146,28 +65,6 @@ def mostrar_correspondencias(
         mostrar_resolucion(fila["Pre_term"], indice_pred, "generada")
 
 
-def consultar_propiedad(grafo: Graph, nombre: str, indice: dict) -> dict:
-    """Consulta todos los dominios/rangos explícitos solo con resolución única.
-
-    None significa consulta no realizada; una lista vacía significa que se
-    consultó una propiedad identificada y no se encontraron esos triples.
-    Conserva los términos RDF, incluidos los nodos en blanco.
-    """
-    estado, candidatas = resolver_nombre(nombre, indice)
-    resultado = {
-        "estado": estado, "candidatas": candidatas, "iri": None,
-        "dominios": None, "rangos": None,
-    }
-    if estado == "única":
-        iri = next(iter(candidatas))
-        resultado.update(
-            iri=iri,
-            dominios=sorted(grafo.objects(iri, RDFS.domain), key=str),
-            rangos=sorted(grafo.objects(iri, RDFS.range), key=str),
-        )
-    return resultado
-
-
 def mostrar_propiedad_del_informe(
     grafo: Graph, nombre: str, indice: dict, lado: str
 ) -> None:
@@ -179,24 +76,6 @@ def mostrar_propiedad_del_informe(
     for campo, titulo in (("dominios", "dominio"), ("rangos", "rango")):
         texto = "; ".join(describir_termino(v) for v in resultado[campo])
         print(f"      {titulo}: {texto or 'sin declaración explícita'}")
-
-
-def crear_argumentos() -> argparse.ArgumentParser:
-    argumentos = argparse.ArgumentParser(
-        description="Lee dos ontologías y tres CSV; por defecto utiliza el ejemplo AWO."
-    )
-    argumentos.add_argument("--referencia", type=Path, default=DATOS_AWO / "awo-referencia.owl")
-    argumentos.add_argument("--generada", type=Path, default=DATOS_AWO / "awo-generada.owl")
-    argumentos.add_argument("--clases", type=Path, default=DATOS_AWO / "class_best_matching.csv")
-    argumentos.add_argument(
-        "--propiedades", type=Path, default=DATOS_AWO / "property_best_matching.csv"
-    )
-    argumentos.add_argument(
-        "--dominios-rangos", type=Path, default=DATOS_AWO / "triple_layer3_pairs.csv"
-    )
-    argumentos.add_argument("--formato-referencia", choices=("xml", "turtle"), default="xml")
-    argumentos.add_argument("--formato-generada", choices=("xml", "turtle"), default="xml")
-    return argumentos
 
 
 def main() -> int:
